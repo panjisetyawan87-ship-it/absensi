@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Absensi SMK</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'DM Sans', sans-serif; }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+
+    body {
+      background-color: #FFF8F0;
+      background-image:
+        radial-gradient(circle at 1px 1px, rgba(234,88,12,0.10) 1px, transparent 0),
+        radial-gradient(circle at 1px 1px, rgba(234,88,12,0.10) 1px, transparent 0);
+      background-size: 28px 28px;
+      background-position: 0 0, 14px 14px;
+    }
+
+    .tab-active { background: linear-gradient(135deg, #f97316, #eab308); color: white; box-shadow: 0 8px 20px -8px rgba(234,88,12,0.55); }
+    .tab-inactive { background: white; color: #374151; border: 2px solid #fed7aa; }
+    .tab-inactive:hover { border-color: #fb923c; background: #fff7ed; }
+    .card-glass { background: rgba(255,255,255,0.97); backdrop-filter: blur(10px); border: 1px solid #fed7aa; }
+    .btn-primary { background: linear-gradient(135deg, #f97316, #ea580c); transition: all .15s ease; }
+    .btn-primary:hover { background: linear-gradient(135deg, #ea580c, #c2410c); transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+    .hero-header { background: linear-gradient(120deg, #ea580c 0%, #f97316 45%, #eab308 100%); }
+    .table-header { background: linear-gradient(135deg, #f97316, #eab308); }
+    .is-loading { opacity: 0.7; cursor: wait !important; }
+    .loading-spinner { display: inline-block; width: 1rem; height: 1rem; margin-right: .45rem; vertical-align: -0.15rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 9999px; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Toast notifikasi */
+    #toast-wrap { position: fixed; top: 1rem; right: 1rem; z-index: 60; display: flex; flex-direction: column; gap: .5rem; }
+    .toast { min-width: 220px; max-width: 320px; padding: .75rem 1rem; border-radius: .75rem; font-size: .875rem; font-weight: 600; color: white; box-shadow: 0 10px 25px -5px rgba(0,0,0,.25); animation: toast-in .2s ease; }
+    .toast-success { background: linear-gradient(135deg,#16a34a,#15803d); }
+    .toast-error { background: linear-gradient(135deg,#dc2626,#b91c1c); }
+    @keyframes toast-in { from { opacity:0; transform: translateY(-8px); } to { opacity:1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <div id="toast-wrap"></div>
+
+  <header class="w-full hero-header shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 py-6 flex items-center gap-4">
+      <div class="w-14 h-14 rounded-2xl bg-white/90 border border-white/30 flex items-center justify-center shrink-0 p-1.5 shadow-md">
+        <img src="logo.png" alt="Logo Sekolah" class="w-full h-full object-contain">
+      </div>
+      <div>
+        <h1 class="font-display font-bold text-2xl md:text-3xl text-white tracking-tight">Sistem Absensi SMK</h1>
+        <p class="text-orange-50/90 text-sm md:text-base">Kehadiran Siswa, Guru, Booking Lab &amp; Uang Kas — Kelas XII TJKT 2</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- Tabs -->
+    <nav class="flex gap-3 mb-6 flex-wrap" role="tablist">
+      <button id="tab-siswa" class="tab-active px-6 py-3 rounded-xl font-semibold transition-all shadow-md" onclick="switchTab('siswa')">
+        <i data-lucide="users" class="inline w-5 h-5 mr-1 -mt-1"></i> Siswa
+      </button>
+      <button id="tab-guru" class="tab-inactive px-6 py-3 rounded-xl font-semibold transition-all" onclick="switchTab('guru')">
+        <i data-lucide="briefcase" class="inline w-5 h-5 mr-1 -mt-1"></i> Guru
+      </button>
+      <button id="tab-lab" class="tab-inactive px-6 py-3 rounded-xl font-semibold transition-all" onclick="switchTab('lab')">
+        <i data-lucide="monitor" class="inline w-5 h-5 mr-1 -mt-1"></i> Lab
+      </button>
+      <button id="tab-kas" class="tab-inactive px-6 py-3 rounded-xl font-semibold transition-all" onclick="switchTab('kas')">
+        <i data-lucide="wallet" class="inline w-5 h-5 mr-1 -mt-1"></i> Kas
+      </button>
+    </nav>
+
+    <!-- SISWA SECTION -->
+    <section id="section-siswa">
+      <div class="flex items-center justify-between mb-4 relative">
+        <h2 class="font-display text-xl font-bold text-orange-700">Data Siswa</h2>
+        <button type="button" class="btn-primary px-4 py-2 rounded-xl text-white font-semibold shadow-md" onclick="requestDataAccess('siswa')">🔒 Data</button>
+        <div id="pin-panel-siswa" class="hidden absolute right-0 top-14 z-10 bg-white border-2 border-orange-200 rounded-xl p-3 shadow-lg">
+          <label for="pin-siswa" class="block text-sm font-semibold text-orange-700 mb-1">PIN 6 digit</label>
+          <input id="pin-siswa" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" class="w-28 px-3 py-2 rounded-lg border-2 border-orange-200" aria-label="PIN Data Siswa">
+          <button type="button" class="ml-2 px-3 py-2 rounded-lg bg-orange-500 text-white font-semibold" onclick="unlockData('siswa')">Buka</button>
+          <p id="pin-error-siswa" class="hidden text-xs text-red-600 mt-2">PIN salah.</p>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 mb-6">
+        <!-- Kehadiran Siswa -->
+        <div class="card-glass rounded-2xl p-6 shadow-lg">
+          <h2 class="font-display font-bold text-orange-600 mb-4 text-lg">Form Kehadiran Siswa</h2>
+          <form id="form-student-present" class="space-y-3" onsubmit="submitStudentPresent(event)">
+            <button type="button" class="mb-2 px-4 py-2 rounded-xl border-2 border-orange-200 bg-white text-orange-700 font-semibold hover:bg-orange-50" onclick="toggleAllStudentNames()">Pilih Semua</button>
+            <div id="sp-nama" data-checkbox-list="true" aria-label="Pilih satu atau beberapa nama lengkap" class="w-full max-h-64 overflow-y-auto px-4 py-3 rounded-xl border-2 border-orange-200 bg-white focus-within:border-orange-400 outline-none">
+              <option value="">Pilih Nama Lengkap</option><option>Aditya Putra Pratama</option><option>Afghan Firmansyah</option><option>Agustia Syabani</option><option>Ahmad Abdul Ghandi</option><option>Ahmad Nawawi</option><option>Asif Lutfi</option><option>Bagas Novan Tri Santoso</option><option>Dede Ilyas</option><option>Diaz Permana</option><option>Fajar Pratama Muhammad Raso</option><option>Farel Eka Andine</option><option>Fauzhan Bakrie Al-Khafi</option><option>Fawwaz Ghali Al-Gifari</option><option>Galih Mahmud Syahputra</option><option>Hafid Hadiansyah</option><option>Hendy gunawan</option><option>Idzwan Baihaqi</option><option>Ilham Arya Winata</option><option>Kemal Yahya</option><option>M. Baeenal Chafid</option><option>Muchamad Alvarizi</option><option>Muhamad Ibrahim</option><option>Muhamad Ridho Firnansyah</option><option>Muhammad Fakhraj Abdillah</option><option>Muhammad Fazri</option><option>Muhammad Firdzi</option><option>Muhammad Ilham Tri Andhika</option><option>Muhammad Khoirul Rizal</option><option>Nasrul Aufa Riyadi</option><option>Nathan Aghel Sebastian</option><option>Nur Ikhsan</option><option>Panji Setyawan</option><option>Pato Ramis Hasyid</option><option>Rahlil Kunta Bayu Waskita</option><option>Rendy Akbar Pratama</option><option>Rio Hadinata</option><option>Rizal Aditya Prasetyo</option><option>Rizieq Gibrani Azzam</option><option>Syahran Ramadhan</option><option>Yusuf Abdul Hakim</option>
+            </div>
+            <select id="sp-kelas" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Kelas</option><option value="XII">XII</option></select>
+            <select id="sp-jurusan" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Jurusan</option><option>TJKT 2</option></select>
+            <input type="date" id="sp-tanggal" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="time" id="sp-jam" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <button type="submit" class="btn-primary w-full py-3 rounded-xl text-white font-semibold shadow-lg">Simpan Kehadiran</button>
+          </form>
+        </div>
+
+        <!-- Ketidakhadiran Siswa -->
+        <div class="card-glass rounded-2xl p-6 shadow-lg">
+          <h2 class="font-display font-bold text-orange-600 mb-4 text-lg">Form Ketidakhadiran Siswa</h2>
+          <form id="form-student-absent" class="space-y-3" onsubmit="submitStudentAbsent(event)">
+            <select id="sa-nama" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Nama Lengkap</option><option>Aditya Putra Pratama</option><option>Afghan Firmansyah</option><option>Agustia Syabani</option><option>Ahmad Abdul Ghandi</option><option>Ahmad Nawawi</option><option>Asif Lutfi</option><option>Bagas Novan Tri Santoso</option><option>Dede Ilyas</option><option>Diaz Permana</option><option>Fajar Pratama Muhammad Raso</option><option>Farel Eka Andine</option><option>Fauzhan Bakrie Al-Khafi</option><option>Fawwaz Ghali Al-Gifari</option><option>Galih Mahmud Syahputra</option><option>Hafid Hadiansyah</option><option>Hendy gunawan</option><option>Idzwan Baihaqi</option><option>Ilham Arya Winata</option><option>Kemal Yahya</option><option>M. Baeenal Chafid</option><option>Muchamad Alvarizi</option><option>Muhamad Ibrahim</option><option>Muhamad Ridho Firnansyah</option><option>Muhammad Fakhraj Abdillah</option><option>Muhammad Fazri</option><option>Muhammad Firdzi</option><option>Muhammad Ilham Tri Andhika</option><option>Muhammad Khoirul Rizal</option><option>Nasrul Aufa Riyadi</option><option>Nathan Aghel Sebastian</option><option>Nur Ikhsan</option><option>Panji Setyawan</option><option>Pato Ramis Hasyid</option><option>Rahlil Kunta Bayu Waskita</option><option>Rendy Akbar Pratama</option><option>Rio Hadinata</option><option>Rizal Aditya Prasetyo</option><option>Rizieq Gibrani Azzam</option><option>Syahran Ramadhan</option><option>Yusuf Abdul Hakim</option></select>
+            <select id="sa-kelas" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Kelas</option><option value="XII">XII</option></select>
+            <select id="sa-jurusan" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Jurusan</option><option>TJKT 2</option></select>
+            <input type="date" id="sa-tanggal" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="text" id="sa-alasan" placeholder="Alasan Tidak Hadir" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <div class="flex gap-3">
+              <label class="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-orange-200 cursor-pointer has-[:checked]:bg-orange-100 has-[:checked]:border-orange-400"><input type="radio" name="sa-ket" value="A" required><span class="font-semibold">A</span></label>
+              <label class="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-orange-200 cursor-pointer has-[:checked]:bg-orange-100 has-[:checked]:border-orange-400"><input type="radio" name="sa-ket" value="I"><span class="font-semibold">I</span></label>
+              <label class="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-orange-200 cursor-pointer has-[:checked]:bg-orange-100 has-[:checked]:border-orange-400"><input type="radio" name="sa-ket" value="S"><span class="font-semibold">S</span></label>
+            </div>
+            <button type="submit" class="btn-primary w-full py-3 rounded-xl text-white font-semibold shadow-lg">Simpan Ketidakhadiran</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="student-data-table" class="hidden card-glass rounded-2xl p-6 shadow-lg overflow-x-auto">
+        <h3 class="font-display font-bold text-orange-600 mb-4 text-lg">Rekap Data Siswa</h3>
+        <section class="card-glass rounded-2xl p-4 mb-6 flex flex-wrap items-end gap-3" aria-label="Filter data">
+          <div>
+            <label for="date-filter" class="block text-sm font-semibold text-orange-700 mb-1">Tampilkan data</label>
+            <select id="date-filter" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+              <option value="today">Hari ini</option><option value="month">Per bulan</option><option value="semester-current">Semester berjalan</option><option value="semester-1">Semester Juli–Desember</option><option value="semester-2">Semester Januari–Juni</option><option value="year">Pertahun</option><option value="all">Semua data</option>
+            </select>
+          </div>
+          <div id="filter-month-wrap" class="hidden">
+            <label for="filter-month" class="block text-sm font-semibold text-orange-700 mb-1">Bulan</label>
+            <select id="filter-month" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+              <option value="1">Januari</option><option value="2">Februari</option><option value="3">Maret</option><option value="4">April</option><option value="5">Mei</option><option value="6">Juni</option><option value="7">Juli</option><option value="8">Agustus</option><option value="9">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+            </select>
+          </div>
+          <div id="filter-year-wrap" class="hidden">
+            <label for="filter-year" class="block text-sm font-semibold text-orange-700 mb-1">Tahun Ajaran (awal)</label>
+            <input id="filter-year" type="number" min="2000" max="2100" class="w-28 px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <p class="text-xs text-gray-400 mt-1">Isi 2026 untuk T.A. 2026/2027</p>
+          </div>
+        </section>
+        <table class="w-full text-sm">
+          <thead><tr class="table-header text-white"><th class="p-3 rounded-tl-xl">Nama</th><th class="p-3">Kelas</th><th class="p-3">Jurusan</th><th class="p-3">Tanggal</th><th class="p-3">Keterangan</th><th class="p-3 rounded-tr-xl">Aksi</th></tr></thead>
+          <tbody id="table-siswa"></tbody>
+        </table>
+        <p id="empty-siswa" class="text-center text-gray-400 py-4">Belum ada data yang diinput</p>
+        <div class="grid md:grid-cols-3 gap-4 mt-6">
+          <div class="card-glass rounded-2xl p-4">
+            <h3 class="font-display font-bold text-orange-600 mb-2">Ringkasan Ketidakhadiran</h3>
+            <div id="student-absence-summary" class="text-sm text-gray-600"></div>
+          </div>
+          <div class="card-glass rounded-2xl p-4 md:col-span-2">
+            <h3 class="font-display font-bold text-orange-600 mb-2">Rekap per Siswa</h3>
+            <div id="student-grouping" class="grid sm:grid-cols-2 gap-3 text-sm text-gray-600"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GURU SECTION -->
+    <section id="section-guru" class="hidden">
+      <div class="flex items-center justify-between mb-4 relative">
+        <h2 class="font-display text-xl font-bold text-orange-700">Data Guru</h2>
+        <button type="button" class="btn-primary px-4 py-2 rounded-xl text-white font-semibold shadow-md" onclick="requestDataAccess('guru')">🔒 Data</button>
+        <div id="pin-panel-guru" class="hidden absolute right-0 top-14 z-10 bg-white border-2 border-orange-200 rounded-xl p-3 shadow-lg">
+          <label for="pin-guru" class="block text-sm font-semibold text-orange-700 mb-1">PIN 6 digit</label>
+          <input id="pin-guru" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" class="w-28 px-3 py-2 rounded-lg border-2 border-orange-200" aria-label="PIN Data Guru">
+          <button type="button" class="ml-2 px-3 py-2 rounded-lg bg-orange-500 text-white font-semibold" onclick="unlockData('guru')">Buka</button>
+          <p id="pin-error-guru" class="hidden text-xs text-red-600 mt-2">PIN salah.</p>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 mb-6">
+        <div class="card-glass rounded-2xl p-6 shadow-lg">
+          <h2 class="font-display font-bold text-orange-600 mb-4 text-lg">Form Kehadiran Guru</h2>
+          <form id="form-teacher-present" class="space-y-3" onsubmit="submitTeacherPresent(event)">
+            <input type="text" id="tp-nama" placeholder="Nama Bapak/Ibu Guru" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="text" id="tp-mapel" placeholder="Mata Pelajaran" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="date" id="tp-tanggal" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="time" id="tp-jam" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <button type="submit" class="btn-primary w-full py-3 rounded-xl text-white font-semibold shadow-lg">Simpan Kehadiran</button>
+          </form>
+        </div>
+        <div class="card-glass rounded-2xl p-6 shadow-lg">
+          <h2 class="font-display font-bold text-orange-600 mb-4 text-lg">Form Ketidakhadiran Guru</h2>
+          <form id="form-teacher-absent" class="space-y-3" onsubmit="submitTeacherAbsent(event)">
+            <input type="text" id="ta-nama" placeholder="Nama Bapak/Ibu Guru" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="text" id="ta-mapel" placeholder="Mata Pelajaran" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="date" id="ta-tanggal" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <input type="text" id="ta-keterangan" placeholder="Keterangan Tidak Hadir" required class="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <div class="flex gap-3">
+              <label class="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-orange-200 cursor-pointer has-[:checked]:bg-orange-100 has-[:checked]:border-orange-400"><input type="radio" name="ta-ket" value="A" required><span class="font-semibold">A</span></label>
+              <label class="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-orange-200 cursor-pointer has-[:checked]:bg-orange-100 has-[:checked]:border-orange-400"><input type="radio" name="ta-ket" value="I"><span class="font-semibold">I</span></label>
+              <label class="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-orange-200 cursor-pointer has-[:checked]:bg-orange-100 has-[:checked]:border-orange-400"><input type="radio" name="ta-ket" value="S"><span class="font-semibold">S</span></label>
+            </div>
+            <button type="submit" class="btn-primary w-full py-3 rounded-xl text-white font-semibold shadow-lg">Simpan Ketidakhadiran</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="teacher-data-table" class="hidden card-glass rounded-2xl p-6 shadow-lg overflow-x-auto">
+        <h3 class="font-display font-bold text-orange-600 mb-4 text-lg">Rekap Data Guru</h3>
+        <section class="card-glass rounded-2xl p-4 mb-6 flex flex-wrap items-end gap-3" aria-label="Filter data kehadiran guru">
+          <div>
+            <label for="teacher-date-filter" class="block text-sm font-semibold text-orange-700 mb-1">Tampilkan data</label>
+            <select id="teacher-date-filter" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+              <option value="today">Hari ini</option><option value="month">Per bulan</option><option value="semester-current">Semester berjalan</option><option value="semester-1">Semester Juli–Desember</option><option value="semester-2">Semester Januari–Juni</option><option value="year">Pertahun</option><option value="all">Semua data</option>
+            </select>
+          </div>
+          <div id="teacher-filter-month-wrap" class="hidden">
+            <label for="teacher-filter-month" class="block text-sm font-semibold text-orange-700 mb-1">Bulan</label>
+            <select id="teacher-filter-month" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+              <option value="1">Januari</option><option value="2">Februari</option><option value="3">Maret</option><option value="4">April</option><option value="5">Mei</option><option value="6">Juni</option><option value="7">Juli</option><option value="8">Agustus</option><option value="9">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+            </select>
+          </div>
+          <div id="teacher-filter-year-wrap" class="hidden">
+            <label for="teacher-filter-year" class="block text-sm font-semibold text-orange-700 mb-1">Tahun Ajaran (awal)</label>
+            <input id="teacher-filter-year" type="number" min="2000" max="2100" class="w-28 px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <p class="text-xs text-gray-400 mt-1">Isi 2026 untuk T.A. 2026/2027</p>
+          </div>
+        </section>
+        <table class="w-full text-sm">
+          <thead><tr class="table-header text-white"><th class="p-3 rounded-tl-xl">Nama</th><th class="p-3">Mapel</th><th class="p-3">Tanggal</th><th class="p-3">Keterangan</th><th class="p-3 rounded-tr-xl">Aksi</th></tr></thead>
+          <tbody id="table-guru"></tbody>
+        </table>
+        <p id="empty-guru" class="text-center text-gray-400 py-4">Belum ada data</p>
+        <div class="grid md:grid-cols-2 gap-4 mt-6">
+          <div class="card-glass rounded-2xl p-4">
+            <h3 class="font-display font-bold text-orange-600 mb-2">Ringkasan Ketidakhadiran</h3>
+            <div id="teacher-absence-summary" class="text-sm text-gray-600"></div>
+          </div>
+          <div class="card-glass rounded-2xl p-4">
+            <h3 class="font-display font-bold text-orange-600 mb-2">Rekap per Guru</h3>
+            <div id="teacher-grouping" class="grid sm:grid-cols-2 gap-3 text-sm text-gray-600"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAB SECTION -->
+    <section id="section-lab" class="hidden">
+      <div class="card-glass rounded-2xl p-6 shadow-lg mb-6">
+        <h2 class="font-display font-bold text-orange-600 mb-4 text-lg">Booking Lab</h2>
+        <div id="lab-conflict-msg" class="hidden bg-red-100 border-2 border-red-400 text-red-700 rounded-xl p-3 mb-4 font-semibold">⚠️ Lab sudah terisi pada jam tersebut!</div>
+        <form id="form-lab" class="grid md:grid-cols-2 gap-4" onsubmit="submitLab(event)">
+          <select id="lab-select" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Lab</option><option value="Lab Jaringan">Lab Jaringan</option><option value="Lab TJKT">Lab TJKT</option></select>
+          <input type="text" id="lab-guru" placeholder="Nama Guru Pengajar" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+          <input type="text" id="lab-mapel" placeholder="Mata Pelajaran" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+          <input type="date" id="lab-tanggal" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+          <input type="time" id="lab-mulai" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+          <input type="time" id="lab-selesai" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+          <button type="submit" class="btn-primary md:col-span-2 py-3 rounded-xl text-white font-semibold shadow-lg">Booking Lab</button>
+        </form>
+      </div>
+      <section class="card-glass rounded-2xl p-4 mb-6 flex flex-wrap items-end gap-3" aria-label="Filter data booking lab">
+        <div>
+          <label for="lab-date-filter" class="block text-sm font-semibold text-orange-700 mb-1">Tampilkan data</label>
+          <select id="lab-date-filter" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+            <option value="today">Hari ini</option><option value="week">7 hari ke depan</option><option value="month">30 hari ke depan</option><option value="all">Semua data</option>
+          </select>
+        </div>
+        <div id="lab-filter-year-wrap" class="hidden">
+          <label for="lab-filter-year" class="block text-sm font-semibold text-orange-700 mb-1">Tahun</label>
+          <input id="lab-filter-year" type="number" min="2000" max="2100" class="w-28 px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+        </div>
+      </section>
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card-glass rounded-2xl p-6 shadow-lg overflow-x-auto">
+          <h3 class="font-display font-bold text-orange-600 mb-4 text-lg">Lab Jaringan</h3>
+          <table class="w-full text-sm">
+            <thead><tr class="table-header text-white"><th class="p-3 rounded-tl-xl">Guru</th><th class="p-3">Mapel</th><th class="p-3">Tanggal</th><th class="p-3">Jam</th><th class="p-3 rounded-tr-xl">Aksi</th></tr></thead>
+            <tbody id="table-lab-jaringan"></tbody>
+          </table>
+          <p id="empty-lab-jaringan" class="text-center text-gray-400 py-4">Belum ada jadwal</p>
+        </div>
+        <div class="card-glass rounded-2xl p-6 shadow-lg overflow-x-auto">
+          <h3 class="font-display font-bold text-orange-600 mb-4 text-lg">Lab TJKT</h3>
+          <table class="w-full text-sm">
+            <thead><tr class="table-header text-white"><th class="p-3 rounded-tl-xl">Guru</th><th class="p-3">Mapel</th><th class="p-3">Tanggal</th><th class="p-3">Jam</th><th class="p-3 rounded-tr-xl">Aksi</th></tr></thead>
+            <tbody id="table-lab-tjkt"></tbody>
+          </table>
+          <p id="empty-lab-tjkt" class="text-center text-gray-400 py-4">Belum ada jadwal</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- KAS SECTION -->
+    <section id="section-kas" class="hidden">
+      <div class="card-glass rounded-2xl p-6 shadow-lg mb-6">
+        <h2 class="font-display font-bold text-orange-600 mb-4 text-lg">Input Uang Kas</h2>
+        <form id="form-kas" class="grid md:grid-cols-2 gap-4" onsubmit="submitKas(event)">
+          <div id="kas-nama" data-checkbox-list="true" aria-label="Pilih satu atau beberapa nama lengkap" class="w-full max-h-64 overflow-y-auto px-4 py-3 rounded-xl border-2 border-orange-200 bg-white focus-within:border-orange-400 outline-none">
+            <option value="">Pilih Nama Lengkap</option><option>Aditya Putra Pratama</option><option>Afghan Firmansyah</option><option>Agustia Syabani</option><option>Ahmad Abdul Ghandi</option><option>Ahmad Nawawi</option><option>Asif Lutfi</option><option>Bagas Novan Tri Santoso</option><option>Dede Ilyas</option><option>Diaz Permana</option><option>Fajar Pratama Muhammad Raso</option><option>Farel Eka Andine</option><option>Fauzhan Bakrie Al-Khafi</option><option>Fawwaz Ghali Al-Gifari</option><option>Galih Mahmud Syahputra</option><option>Hafid Hadiansyah</option><option>Hendy gunawan</option><option>Idzwan Baihaqi</option><option>Ilham Arya Winata</option><option>Kemal Yahya</option><option>M. Baeenal Chafid</option><option>Muchamad Alvarizi</option><option>Muhamad Ibrahim</option><option>Muhamad Ridho Firnansyah</option><option>Muhammad Fakhraj Abdillah</option><option>Muhammad Fazri</option><option>Muhammad Firdzi</option><option>Muhammad Ilham Tri Andhika</option><option>Muhammad Khoirul Rizal</option><option>Nasrul Aufa Riyadi</option><option>Nathan Aghel Sebastian</option><option>Nur Ikhsan</option><option>Panji Setyawan</option><option>Pato Ramis Hasyid</option><option>Rahlil Kunta Bayu Waskita</option><option>Rendy Akbar Pratama</option><option>Rio Hadinata</option><option>Rizal Aditya Prasetyo</option><option>Rizieq Gibrani Azzam</option><option>Syahran Ramadhan</option><option>Yusuf Abdul Hakim</option>
+          </div>
+          <select id="kas-hari" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Pilih Hari</option><option>Senin</option><option>Selasa</option><option>Rabu</option><option>Kamis</option><option>Jumat</option><option>Sabtu</option></select>
+          <select id="kas-status" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="">Status pembayaran</option><option value="sudah">Sudah</option><option value="belum">Belum</option></select>
+          <select id="kas-nominal" required class="px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"><option value="3000">Rp3.000 / minggu</option></select>
+          <button type="submit" class="btn-primary md:col-span-2 py-3 rounded-xl text-white font-semibold shadow-lg">Simpan Uang Kas</button>
+        </form>
+      </div>
+      <div class="card-glass rounded-2xl p-6 shadow-lg overflow-x-auto">
+        <h3 class="font-display font-bold text-orange-600 mb-4 text-lg">Rekap Kas</h3>
+        <section class="card-glass rounded-2xl p-4 mb-6 flex flex-wrap items-end gap-3" aria-label="Filter data kas">
+          <div>
+            <label for="kas-date-filter" class="block text-sm font-semibold text-orange-700 mb-1">Tampilkan data</label>
+            <select id="kas-date-filter" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+              <option value="week">Minggu ini</option><option value="month">1 bulan</option><option value="calendar-month">Bulan tertentu</option><option value="semester">1 semester</option><option value="year">1 tahun</option><option value="all">Semua data</option>
+            </select>
+          </div>
+          <div id="kas-filter-month-wrap" class="hidden">
+            <label for="kas-filter-month" class="block text-sm font-semibold text-orange-700 mb-1">Bulan</label>
+            <select id="kas-filter-month" class="px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+              <option value="1">Januari</option><option value="2">Februari</option><option value="3">Maret</option><option value="4">April</option><option value="5">Mei</option><option value="6">Juni</option><option value="7">Juli</option><option value="8">Agustus</option><option value="9">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+            </select>
+          </div>
+          <div id="kas-filter-year-wrap" class="hidden">
+            <label for="kas-filter-year" class="block text-sm font-semibold text-orange-700 mb-1">Tahun</label>
+            <input id="kas-filter-year" type="number" min="2000" max="2100" class="w-28 px-4 py-2 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none">
+          </div>
+        </section>
+        <div id="kas-summary" class="grid sm:grid-cols-2 md:grid-cols-4 gap-3 mb-6 text-sm"></div>
+        <table class="w-full text-sm">
+          <thead><tr class="table-header text-white"><th class="p-3 rounded-tl-xl">Nama</th><th class="p-3">Hari</th><th class="p-3">Status</th><th class="p-3">Nominal</th><th class="p-3 rounded-tr-xl">Aksi</th></tr></thead>
+          <tbody id="table-kas"></tbody>
+        </table>
+        <p id="empty-kas" class="text-center text-gray-400 py-4">Belum ada data kas</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center py-6 text-sm text-gray-400 mt-8">
+    <p>© <span id="footer-year"></span> Sistem Absensi SMK — Kelas XII TJKT 2</p>
+  </footer>
+
+  <script>
+    // ==========================================================
+    // Konfigurasi API — arahkan ke folder api/ pada server PHP
+    // ==========================================================
+    const API_BASE = 'api/';
+
+    let allData = [];
+
+    document.getElementById('footer-year').textContent = new Date().getFullYear();
+
+    function showToast(message, type = 'success') {
+        const wrap = document.getElementById('toast-wrap');
+        const el = document.createElement('div');
+        el.className = 'toast ' + (type === 'success' ? 'toast-success' : 'toast-error');
+        el.textContent = message;
+        wrap.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+    }
+
+    async function apiGet() {
+        const res = await fetch(API_BASE + 'get_records.php');
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message || 'Gagal memuat data');
+        return json.data;
+    }
+
+    async function apiSave(record) {
+        const res = await fetch(API_BASE + 'save_record.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(record)
+        });
+        return res.json();
+    }
+
+    async function apiDelete(id) {
+        const res = await fetch(API_BASE + 'delete_record.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id })
+        });
+        return res.json();
+    }
+
+    async function loadData() {
+        try {
+            allData = await apiGet();
+            renderAll();
+        } catch (err) {
+            showToast(err.message || 'Tidak bisa terhubung ke server.', 'error');
+        }
+    }
+
+    function switchTab(tab) {
+        ['siswa','guru','lab','kas'].forEach(t => {
+            document.getElementById('section-'+t).classList.toggle('hidden', t !== tab);
+            document.getElementById('tab-'+t).className = t === tab
+                ? 'tab-active px-6 py-3 rounded-xl font-semibold transition-all shadow-md'
+                : 'tab-inactive px-6 py-3 rounded-xl font-semibold transition-all';
+        });
+    }
+
+    const DATA_PIN = '131990';
+    function requestDataAccess(role) {
+        document.getElementById('pin-panel-' + role).classList.toggle('hidden');
+        document.getElementById('pin-' + role).focus();
+    }
+    function unlockData(role) {
+        const input = document.getElementById('pin-' + role);
+        const error = document.getElementById('pin-error-' + role);
+        if (input.value === DATA_PIN) {
+            document.getElementById(role === 'siswa' ? 'student-data-table' : 'teacher-data-table').classList.remove('hidden');
+            document.getElementById('pin-panel-' + role).classList.add('hidden');
+            error.classList.add('hidden');
+            input.value = '';
+        } else {
+            error.classList.remove('hidden');
+            input.select();
+        }
+    }
+
+    function renderAll() {
+        renderSiswa();
+        renderGuru();
+        renderLab();
+        renderKas();
+    }
+
+    function setFormLoading(form, loading) {
+        if (!form) return;
+        form.classList.toggle('is-loading', loading);
+        form.querySelectorAll('button, input, select').forEach(control => { control.disabled = loading; });
+        const submit = form.querySelector('button[type="submit"]');
+        if (submit) {
+            if (loading) {
+                submit.dataset.originalLabel = submit.innerHTML;
+                submit.innerHTML = '<span class="loading-spinner" aria-hidden="true"></span>Menyimpan...';
+                submit.setAttribute('aria-busy', 'true');
+            } else {
+                submit.innerHTML = submit.dataset.originalLabel || submit.innerHTML;
+                submit.removeAttribute('aria-busy');
+            }
+        }
+    }
+
+    function renderKas() {
+        const filter = document.getElementById('kas-date-filter').value;
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const days = filter === 'month' ? 30 : filter === 'semester' ? 182 : filter === 'year' ? 365 : 7;
+        const endDate = new Date(startOfToday.getTime() + days * 86400000);
+        const kasData = allData.filter(d => d.type === 'kas' && d.date);
+        const selectedMonth = Number(document.getElementById('kas-filter-month').value);
+        const selectedYear = Number(document.getElementById('kas-filter-year').value) || now.getFullYear();
+        const items = kasData.filter(d => {
+            if (filter === 'all') return true;
+            const date = new Date(d.date + 'T00:00:00');
+            if (filter === 'calendar-month') return date.getFullYear() === selectedYear && (date.getMonth() + 1) === selectedMonth;
+            return date >= startOfToday && date <= endDate;
+        });
+        document.getElementById('empty-kas').classList.toggle('hidden', items.length > 0);
+        const paidTotal = records => records.filter(d => d.status === 'sudah').reduce((sum, d) => sum + Number(d.nominal || 0), 0);
+        const periodTotal = (days) => paidTotal(kasData.filter(d => {
+            const date = new Date(d.date + 'T00:00:00');
+            return date >= startOfToday && date <= new Date(startOfToday.getTime() + days * 86400000);
+        }));
+        const yearStart = new Date(now.getFullYear(), 0, 1);
+        const yearTotal = paidTotal(kasData.filter(d => new Date(d.date + 'T00:00:00') >= yearStart && new Date(d.date + 'T00:00:00') <= now));
+        document.getElementById('kas-summary').innerHTML = [['Minggu ini', periodTotal(7)], ['Bulan ini', periodTotal(30)], ['1 semester', periodTotal(182)], ['1 tahun ini', yearTotal]].map(([label, amount]) => `<div class="rounded-xl bg-orange-50 border border-orange-100 p-3"><span class="text-gray-500">${label}</span><strong class="block text-orange-700 text-lg">Rp${amount.toLocaleString('id-ID')}</strong></div>`).join('');
+        document.getElementById('table-kas').innerHTML = items.map(r => `<tr class="border-b border-orange-100 hover:bg-orange-50"><td class="p-3">${r.name}</td><td class="p-3">${r.day}</td><td class="p-3">${r.status === 'sudah' ? 'Sudah' : 'Belum'}</td><td class="p-3">Rp${Number(r.nominal || 0).toLocaleString('id-ID')}</td><td class="p-3"><button onclick="deleteRecord('${r.__backendId}')" class="text-red-500 hover:text-red-700"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join('');
+        lucide.createIcons();
+    }
+
+    function toggleAllStudentNames() {
+        const checkboxes = [...document.querySelectorAll('#sp-nama input[name="student-present-name"]')];
+        const selectAll = checkboxes.length > 0 && checkboxes.every(input => input.checked);
+        checkboxes.forEach(input => { input.checked = !selectAll; });
+    }
+
+    function setupCheckboxNames(listId, inputName) {
+        const list = document.getElementById(listId);
+        const options = [...list.querySelectorAll('option')];
+        list.innerHTML = options.filter(option => option.value).map(option => `<label class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg hover:bg-orange-50 cursor-pointer"><span>${option.textContent}</span><input type="checkbox" name="${inputName}" value="${option.value}" class="w-5 h-5 accent-orange-500" aria-label="Pilih ${option.textContent}"></label>`).join('');
+    }
+
+    async function submitKas(e) {
+        e.preventDefault();
+        if (e.target.dataset.loading === 'true') return;
+        e.target.dataset.loading = 'true';
+        setFormLoading(e.target, true);
+        const names = [...document.querySelectorAll('#kas-nama input[name="kas-nama-item"]:checked')].map(input => input.value).filter(Boolean);
+        if (!names.length) { e.target.dataset.loading = 'false'; setFormLoading(e.target, false); showToast('Pilih minimal satu nama.', 'error'); return; }
+        let ok = true;
+        for (const name of names) {
+            const result = await apiSave({ type:'kas', name, day:document.getElementById('kas-hari').value, status:document.getElementById('kas-status').value, nominal:document.getElementById('kas-nominal').value, class:'', major:'', date:new Date().toISOString().slice(0,10), time_in:'', reason:'', role:'kas', lab:'', subject:'', time_start:'', time_end:'' });
+            if (!result.success) ok = false;
+        }
+        showToast(ok ? 'Uang kas tersimpan.' : 'Sebagian data gagal disimpan.', ok ? 'success' : 'error');
+        await loadData();
+        e.target.reset();
+        e.target.dataset.loading = 'false';
+        setFormLoading(e.target, false);
+    }
+
+    function getFilteredData() {
+        const filter = document.getElementById('date-filter').value;
+        const selectedYear = Number(document.getElementById('filter-year').value);
+        const selectedMonth = Number(document.getElementById('filter-month').value);
+        const now = new Date();
+        const today = now.toISOString().slice(0, 10);
+        const year = selectedYear || now.getFullYear();
+        return allData.filter(d => {
+            if (!d.date) return false;
+            const date = new Date(d.date + 'T00:00:00');
+            const month = date.getMonth() + 1;
+            if (filter === 'all') return true;
+            if (filter === 'today') return String(d.date).slice(0, 10) === today;
+            if (filter === 'month') return date.getFullYear() === year && month === selectedMonth;
+            if (filter === 'year') return date.getFullYear() === year;
+            if (filter === 'semester-1') return date.getFullYear() === year && month >= 7 && month <= 12;
+            if (filter === 'semester-2') return date.getFullYear() === (year + 1) && month >= 1 && month <= 6;
+            const currentSemester = now.getMonth() + 1 >= 7 ? 1 : 2;
+            return date.getFullYear() === now.getFullYear() && (currentSemester === 1 ? month >= 7 && month <= 12 : month >= 1 && month <= 6);
+        });
+    }
+
+    function renderSiswa() {
+        const tbody = document.getElementById('table-siswa');
+        const items = getFilteredData().filter(d => d.type === 'student_present' || d.type === 'student_absent');
+        document.getElementById('empty-siswa').classList.toggle('hidden', items.length > 0);
+        const studentAbsent = allData.filter(d => d.type === 'student_absent' && d.date);
+        const studentSemesterCounts = { 'Juli–Desember': 0, 'Januari–Juni': 0 };
+        studentAbsent.forEach(d => { const month = new Date(d.date + 'T00:00:00').getMonth() + 1; studentSemesterCounts[month >= 7 ? 'Juli–Desember' : 'Januari–Juni']++; });
+        document.getElementById('student-absence-summary').innerHTML = Object.entries(studentSemesterCounts).map(([semester, count]) => `<div class="flex justify-between border-b border-orange-100 py-1"><span>Semester ${semester}</span><strong>${count}</strong></div>`).join('');
+        const studentRoster = [
+            'Aditya Putra Pratama', 'Afghan Firmansyah', 'Agustia Syabani', 'Ahmad Abdul Ghandi', 'Ahmad Nawawi',
+            'Asif Lutfi', 'Bagas Novan Tri Santoso', 'Dede Ilyas', 'Diaz Permana', 'Fajar Pratama Muhammad Raso',
+            'Farel Eka Andine', 'Fauzhan Bakrie Al-Khafi', 'Fawwaz Ghali Al-Gifari', 'Galih Mahmud Syahputra', 'Hafid Hadiansyah',
+            'Hendy gunawan', 'Idzwan Baihaqi', 'Ilham Arya Winata', 'Kemal Yahya', 'M. Baeenal Chafid',
+            'Muchamad Alvarizi', 'Muhamad Ibrahim', 'Muhamad Ridho Firnansyah', 'Muhammad Fakhraj Abdillah', 'Muhammad Fazri',
+            'Muhammad Firdzi', 'Muhammad Ilham Tri Andhika', 'Muhammad Khoirul Rizal', 'Nasrul Aufa Riyadi', 'Nathan Aghel Sebastian',
+            'Nur Ikhsan', 'Panji Setyawan', 'Pato Ramis Hasyid', 'Rahlil Kunta Bayu Waskita', 'Rendy Akbar Pratama',
+            'Rio Hadinata', 'Rizal Aditya Prasetyo', 'Rizieq Gibrani Azzam', 'Syahran Ramadhan', 'Yusuf Abdul Hakim'
+        ];
+        const groups = {};
+        allData.filter(d => (d.type === 'student_present' || d.type === 'student_absent') && d.name).forEach(d => {
+            const key = d.name.trim().toLowerCase();
+            if (!groups[key]) groups[key] = { major: d.major || 'Tanpa jurusan', className: d.class || 'Tanpa kelas', name: d.name.trim(), A: 0, I: 0, S: 0 };
+            if (d.type === 'student_absent' && ['A', 'I', 'S'].includes(d.status)) groups[key][d.status]++;
+        });
+        const studentGroups = studentRoster.map(name => groups[name.toLowerCase()] || { name, major: 'Tanpa jurusan', className: 'Tanpa kelas', A: 0, I: 0, S: 0 });
+        document.getElementById('student-grouping').innerHTML = studentGroups.map((g, index) => `<div class="rounded-lg bg-orange-50 px-3 py-2"><div class="font-semibold text-orange-800">${index + 1}. ${g.name}</div><div class="text-xs text-gray-500 mb-1">${g.major} · ${g.className}</div><div class="flex gap-3 text-xs"><span class="text-red-700">A: <strong>${g.A}</strong></span><span class="text-amber-700">I: <strong>${g.I}</strong></span><span class="text-blue-700">S: <strong>${g.S}</strong></span></div></div>`).join('');
+        tbody.innerHTML = items.map(r => `<tr class="border-b border-orange-100 hover:bg-orange-50">
+            <td class="p-3">${r.name}</td><td class="p-3">${r.class||''}</td><td class="p-3">${r.major||''}</td>
+            <td class="p-3">${r.date}</td>
+            <td class="p-3">${r.type==='student_present'?'<span class="bg-green-100 text-green-700 px-2 py-1 rounded-lg text-xs font-semibold">Hadir '+( r.time_in||'')+'</span>':'<span class="bg-red-100 text-red-700 px-2 py-1 rounded-lg text-xs font-semibold">'+r.status+' - '+( r.reason||'')+'</span>'}</td>
+            <td class="p-3"><button onclick="deleteRecord('${r.__backendId}')" class="text-red-500 hover:text-red-700"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+        </tr>`).join('');
+        lucide.createIcons();
+    }
+
+    function renderGuru() {
+        const tbody = document.getElementById('table-guru');
+        const filter = document.getElementById('teacher-date-filter').value;
+        const selectedYear = Number(document.getElementById('teacher-filter-year').value);
+        const selectedMonth = Number(document.getElementById('teacher-filter-month').value);
+        const now = new Date();
+        const today = now.toISOString().slice(0, 10);
+        const year = selectedYear || now.getFullYear();
+        const currentSemester = now.getMonth() + 1 >= 7 ? 1 : 2;
+        const items = allData.filter(d => {
+            if ((d.type !== 'teacher_present' && d.type !== 'teacher_absent') || !d.date) return false;
+            const date = new Date(d.date + 'T00:00:00');
+            const month = date.getMonth() + 1;
+            if (filter === 'all') return true;
+            if (filter === 'today') return d.date === today;
+            if (filter === 'month') return date.getFullYear() === year && month === selectedMonth;
+            if (filter === 'year') return date.getFullYear() === year;
+            if (filter === 'semester-1') return date.getFullYear() === year && month >= 7 && month <= 12;
+            if (filter === 'semester-2') return date.getFullYear() === (year + 1) && month >= 1 && month <= 6;
+            return date.getFullYear() === now.getFullYear() && (currentSemester === 1 ? month >= 7 && month <= 12 : month >= 1 && month <= 6);
+        });
+        document.getElementById('empty-guru').classList.toggle('hidden', items.length > 0);
+        const teacherAbsent = allData.filter(d => d.type === 'teacher_absent' && d.date);
+        const teacherSemesterCounts = { 'Juli–Desember': 0, 'Januari–Juni': 0 };
+        teacherAbsent.forEach(d => { const month = new Date(d.date + 'T00:00:00').getMonth() + 1; teacherSemesterCounts[month >= 7 ? 'Juli–Desember' : 'Januari–Juni']++; });
+        document.getElementById('teacher-absence-summary').innerHTML = Object.entries(teacherSemesterCounts).map(([semester, count]) => `<div class="flex justify-between border-b border-orange-100 py-1"><span>Semester ${semester}</span><strong>${count}</strong></div>`).join('');
+        const teacherGroups = {};
+        allData.filter(d => (d.type === 'teacher_present' || d.type === 'teacher_absent') && d.name).forEach(d => {
+            const key = d.name.trim().toLowerCase();
+            if (!teacherGroups[key]) teacherGroups[key] = { name: d.name.trim(), A: 0, I: 0, S: 0 };
+            if (d.type === 'teacher_absent' && ['A', 'I', 'S'].includes(d.status)) teacherGroups[key][d.status]++;
+        });
+        document.getElementById('teacher-grouping').innerHTML = Object.keys(teacherGroups).length ? Object.values(teacherGroups).map(g => `<div class="rounded-lg bg-orange-50 px-3 py-2"><div class="font-semibold text-orange-800">${g.name}</div><div class="flex gap-3 text-xs mt-1"><span class="text-red-700">A: <strong>${g.A}</strong></span><span class="text-amber-700">I: <strong>${g.I}</strong></span><span class="text-blue-700">S: <strong>${g.S}</strong></span></div></div>`).join('') : '<span>Belum ada data guru</span>';
+        tbody.innerHTML = items.map(r => `<tr class="border-b border-orange-100 hover:bg-orange-50">
+            <td class="p-3">${r.name}</td><td class="p-3">${r.subject||''}</td><td class="p-3">${r.date}</td>
+            <td class="p-3">${r.type==='teacher_present'?'<span class="bg-green-100 text-green-700 px-2 py-1 rounded-lg text-xs font-semibold">Hadir '+(r.time_in||'')+'</span>':'<span class="bg-red-100 text-red-700 px-2 py-1 rounded-lg text-xs font-semibold">'+(r.reason||'')+'</span>'}</td>
+            <td class="p-3"><button onclick="deleteRecord('${r.__backendId}')" class="text-red-500 hover:text-red-700"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+        </tr>`).join('');
+        lucide.createIcons();
+    }
+
+    function renderLab() {
+        const filter = document.getElementById('lab-date-filter').value;
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const endDate = filter === 'week' ? new Date(startOfToday.getTime() + 7 * 86400000) : filter === 'month' ? new Date(startOfToday.getTime() + 30 * 86400000) : startOfToday;
+        const filteredData = allData.filter(d => {
+            if (d.type !== 'lab_booking' || !d.date) return false;
+            const date = new Date(d.date + 'T00:00:00');
+            if (filter === 'all') return true;
+            if (filter === 'today') return date.getTime() === startOfToday.getTime();
+            return date >= startOfToday && date <= endDate;
+        });
+        const labJ = filteredData.filter(d => String(d.lab || '').trim().toLowerCase() === 'lab jaringan');
+        const labT = filteredData.filter(d => String(d.lab || '').trim().toLowerCase() === 'lab tjkt');
+        document.getElementById('empty-lab-jaringan').classList.toggle('hidden', labJ.length > 0);
+        document.getElementById('empty-lab-tjkt').classList.toggle('hidden', labT.length > 0);
+        const renderLabRows = (items) => items.map(r => `<tr class="border-b border-orange-100 hover:bg-orange-50">
+            <td class="p-3">${r.name}</td><td class="p-3">${r.subject||''}</td><td class="p-3">${r.date}</td>
+            <td class="p-3 text-xs">${r.time_start} - ${r.time_end}</td>
+            <td class="p-3"><button onclick="deleteRecord('${r.__backendId}')" class="text-red-500 hover:text-red-700"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+        </tr>`).join('');
+        document.getElementById('table-lab-jaringan').innerHTML = renderLabRows(labJ);
+        document.getElementById('table-lab-tjkt').innerHTML = renderLabRows(labT);
+        lucide.createIcons();
+    }
+
+    async function deleteRecord(id) {
+        if (!confirm('Hapus data ini?')) return;
+        const result = await apiDelete(id);
+        if (result.success) {
+            showToast('Data dihapus.', 'success');
+            await loadData();
+        } else {
+            showToast(result.message || 'Gagal menghapus data.', 'error');
+        }
+    }
+
+    function studentRecordExists(record) {
+        const normalizedName = String(record.name || '').trim().toLowerCase();
+        const normalizedDate = String(record.date || '').slice(0, 10);
+        const normalizedStatus = String(record.status || '').trim().toLowerCase();
+        return allData.some(existing =>
+            existing.type === record.type &&
+            String(existing.name || '').trim().toLowerCase() === normalizedName &&
+            String(existing.date || '').slice(0, 10) === normalizedDate &&
+            String(existing.status || '').trim().toLowerCase() === normalizedStatus
+        );
+    }
+
+    async function createStudentRecord(record) {
+        if (studentRecordExists(record)) return false;
+        const result = await apiSave(record);
+        return !!result.success;
+    }
+
+    async function submitStudentPresent(e) {
+        e.preventDefault();
+        if (e.target.dataset.loading === 'true') return;
+        e.target.dataset.loading = 'true';
+        setFormLoading(e.target, true);
+        const names = [...document.querySelectorAll('#sp-nama input[name="student-present-name"]:checked')].map(input => input.value).filter(Boolean);
+        if (!names.length) { e.target.dataset.loading = 'false'; setFormLoading(e.target, false); showToast('Pilih minimal satu nama.', 'error'); return; }
+        const base = { type:'student_present', class:document.getElementById('sp-kelas').value, major:document.getElementById('sp-jurusan').value, date:document.getElementById('sp-tanggal').value, time_in:document.getElementById('sp-jam').value, reason:'', status:'Hadir', role:'siswa', lab:'', subject:'', time_start:'', time_end:'' };
+        for (const name of names) await createStudentRecord({ ...base, name });
+        showToast('Kehadiran siswa tersimpan.', 'success');
+        await loadData();
+        e.target.reset();
+        e.target.dataset.loading = 'false';
+        setFormLoading(e.target, false);
+    }
+
+    async function submitStudentAbsent(e) {
+        e.preventDefault();
+        if (e.target.dataset.loading === 'true') return;
+        e.target.dataset.loading = 'true';
+        setFormLoading(e.target, true);
+        const ket = document.querySelector('input[name="sa-ket"]:checked');
+        if (!ket) { e.target.dataset.loading = 'false'; setFormLoading(e.target, false); return; }
+        const record = { type:'student_absent', name:document.getElementById('sa-nama').value, class:document.getElementById('sa-kelas').value, major:document.getElementById('sa-jurusan').value, date:document.getElementById('sa-tanggal').value, time_in:'', reason:document.getElementById('sa-alasan').value, status:ket.value, role:'siswa', lab:'', subject:'', time_start:'', time_end:'' };
+        await createStudentRecord(record);
+        showToast('Ketidakhadiran siswa tersimpan.', 'success');
+        await loadData();
+        e.target.reset();
+        e.target.dataset.loading = 'false';
+        setFormLoading(e.target, false);
+    }
+
+    async function submitTeacherPresent(e) {
+        e.preventDefault();
+        if (e.target.dataset.loading === 'true') return;
+        e.target.dataset.loading = 'true';
+        setFormLoading(e.target, true);
+        const result = await apiSave({ type:'teacher_present', name:document.getElementById('tp-nama').value, class:'', major:'', date:document.getElementById('tp-tanggal').value, time_in:document.getElementById('tp-jam').value, reason:'', status:'Hadir', role:'guru', lab:'', subject:document.getElementById('tp-mapel').value, time_start:'', time_end:'' });
+        showToast(result.success ? 'Kehadiran guru tersimpan.' : (result.message || 'Gagal menyimpan.'), result.success ? 'success' : 'error');
+        await loadData();
+        e.target.reset();
+        e.target.dataset.loading = 'false';
+        setFormLoading(e.target, false);
+    }
+
+    async function submitTeacherAbsent(e) {
+        e.preventDefault();
+        if (e.target.dataset.loading === 'true') return;
+        e.target.dataset.loading = 'true';
+        setFormLoading(e.target, true);
+        const ket = document.querySelector('input[name="ta-ket"]:checked');
+        if (!ket) { e.target.dataset.loading = 'false'; setFormLoading(e.target, false); return; }
+        const result = await apiSave({ type:'teacher_absent', name:document.getElementById('ta-nama').value, class:'', major:'', date:document.getElementById('ta-tanggal').value, time_in:'', reason:document.getElementById('ta-keterangan').value, status:ket.value, role:'guru', lab:'', subject:document.getElementById('ta-mapel').value, time_start:'', time_end:'' });
+        showToast(result.success ? 'Ketidakhadiran guru tersimpan.' : (result.message || 'Gagal menyimpan.'), result.success ? 'success' : 'error');
+        await loadData();
+        e.target.reset();
+        e.target.dataset.loading = 'false';
+        setFormLoading(e.target, false);
+    }
+
+    async function submitLab(e) {
+        e.preventDefault();
+        if (e.target.dataset.loading === 'true') return;
+        e.target.dataset.loading = 'true';
+        setFormLoading(e.target, true);
+        const lab = document.getElementById('lab-select').value;
+        const date = document.getElementById('lab-tanggal').value;
+        const start = document.getElementById('lab-mulai').value;
+        const end = document.getElementById('lab-selesai').value;
+        const conflict = allData.some(r => r.type === 'lab_booking' && r.lab === lab && r.date === date && r.time_start < end && r.time_end > start);
+        const msg = document.getElementById('lab-conflict-msg');
+        if (conflict) { msg.classList.remove('hidden'); e.target.dataset.loading = 'false'; setFormLoading(e.target, false); return; }
+        msg.classList.add('hidden');
+        const result = await apiSave({ type:'lab_booking', name:document.getElementById('lab-guru').value, class:'', major:'', date, time_in:'', reason:'', status:'', role:'guru', lab, subject:document.getElementById('lab-mapel').value, time_start:start, time_end:end });
+        showToast(result.success ? 'Lab berhasil dibooking.' : (result.message || 'Gagal menyimpan.'), result.success ? 'success' : 'error');
+        await loadData();
+        e.target.reset();
+        e.target.dataset.loading = 'false';
+        setFormLoading(e.target, false);
+    }
+
+    // Filter listeners
+    const filterSelect = document.getElementById('date-filter');
+    const filterYear = document.getElementById('filter-year');
+    const filterYearWrap = document.getElementById('filter-year-wrap');
+    const filterMonth = document.getElementById('filter-month');
+    const filterMonthWrap = document.getElementById('filter-month-wrap');
+    filterYear.value = new Date().getFullYear();
+    filterMonth.value = new Date().getMonth() + 1;
+    filterSelect.addEventListener('change', () => {
+        filterYearWrap.classList.toggle('hidden', !['year', 'month', 'semester-1', 'semester-2'].includes(filterSelect.value));
+        filterMonthWrap.classList.toggle('hidden', filterSelect.value !== 'month');
+        renderAll();
+    });
+    filterYear.addEventListener('input', renderAll);
+    filterMonth.addEventListener('change', renderAll);
+
+    const teacherDateFilter = document.getElementById('teacher-date-filter');
+    const teacherFilterYear = document.getElementById('teacher-filter-year');
+    const teacherFilterYearWrap = document.getElementById('teacher-filter-year-wrap');
+    const teacherFilterMonth = document.getElementById('teacher-filter-month');
+    const teacherFilterMonthWrap = document.getElementById('teacher-filter-month-wrap');
+    teacherFilterYear.value = new Date().getFullYear();
+    teacherFilterMonth.value = new Date().getMonth() + 1;
+    teacherDateFilter.addEventListener('change', () => {
+        teacherFilterYearWrap.classList.toggle('hidden', !['year', 'month', 'semester-1', 'semester-2'].includes(teacherDateFilter.value));
+        teacherFilterMonthWrap.classList.toggle('hidden', teacherDateFilter.value !== 'month');
+        renderGuru();
+    });
+    teacherFilterYear.addEventListener('input', renderGuru);
+    teacherFilterMonth.addEventListener('change', renderGuru);
+
+    const kasDateFilter = document.getElementById('kas-date-filter');
+    const kasFilterYear = document.getElementById('kas-filter-year');
+    const kasFilterYearWrap = document.getElementById('kas-filter-year-wrap');
+    const kasFilterMonth = document.getElementById('kas-filter-month');
+    const kasFilterMonthWrap = document.getElementById('kas-filter-month-wrap');
+    kasFilterYear.value = new Date().getFullYear();
+    kasFilterMonth.value = new Date().getMonth() + 1;
+    kasDateFilter.addEventListener('change', () => {
+        const isCalendarMonth = kasDateFilter.value === 'calendar-month';
+        kasFilterYearWrap.classList.toggle('hidden', !isCalendarMonth);
+        kasFilterMonthWrap.classList.toggle('hidden', !isCalendarMonth);
+        renderKas();
+    });
+    kasFilterYear.addEventListener('input', renderKas);
+    kasFilterMonth.addEventListener('change', renderKas);
+
+    const labDateFilter = document.getElementById('lab-date-filter');
+    const labFilterYear = document.getElementById('lab-filter-year');
+    labFilterYear.value = new Date().getFullYear();
+    labDateFilter.addEventListener('change', () => { renderLab(); });
+    labFilterYear.addEventListener('input', renderLab);
+
+    setupCheckboxNames('kas-nama', 'kas-nama-item');
+    setupCheckboxNames('sp-nama', 'student-present-name');
+
+    lucide.createIcons();
+    loadData();
+  </script>
+</body>
+</html>
